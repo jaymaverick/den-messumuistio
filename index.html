@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Messumuistio – konseptidemo</title>
+<style>
+  /* ---------- Basic mobile-first styling ---------- */
+  :root {
+    --bg: #f5f3ef; --card: #ffffff; --ink: #1f2328; --muted: #6b6f76;
+    --accent: #1d5c4d; --accent-ink: #ffffff; --rec: #c0392b;
+    --warn-bg: #fdecea; --warn-ink: #a12a1f; --ok: #1e7d46; --line: #ddd8cf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink); font-size: 17px; line-height: 1.45;
+  }
+  .banner {
+    background: #2b2b2b; color: #f0f0f0; font-size: 13px; text-align: center;
+    padding: 6px 10px;
+  }
+  header { padding: 16px 20px 4px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px 16px 48px; }
+  .hidden { display: none !important; }
+
+  /* ---------- Record view ---------- */
+  .record-wrap { text-align: center; padding: 28px 0; }
+  .rec-btn {
+    width: 190px; height: 190px; border-radius: 50%; border: none;
+    background: var(--accent); color: var(--accent-ink); font-size: 24px; font-weight: 700;
+    box-shadow: 0 6px 18px rgba(0,0,0,.18); cursor: pointer;
+  }
+  .rec-btn.recording { background: var(--rec); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+  .timer { font-size: 40px; font-variant-numeric: tabular-nums; margin: 18px 0 4px; }
+  .hint { color: var(--muted); font-size: 15px; }
+  .spinner {
+    width: 48px; height: 48px; margin: 24px auto; border: 5px solid var(--line);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- Review card ---------- */
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0;
+          box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .card h2 { margin: 0 0 10px; font-size: 18px; }
+  .warnings { background: var(--warn-bg); color: var(--warn-ink); border-radius: 14px;
+              padding: 12px 16px; margin: 14px 0; }
+  .warnings h2 { margin: 0 0 6px; font-size: 17px; }
+  .warnings ul { margin: 0; padding-left: 20px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 3px; }
+  input, select, textarea {
+    width: 100%; font: inherit; font-size: 16px; padding: 9px 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .score-reason { font-size: 14px; color: var(--muted); margin-top: 4px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  details pre { white-space: pre-wrap; font-size: 14px; background: #faf9f7; padding: 10px; border-radius: 8px; }
+  .big-btn {
+    display: block; width: 100%; padding: 18px; font-size: 19px; font-weight: 700;
+    border: none; border-radius: 12px; cursor: pointer; margin-top: 12px;
+  }
+  .primary { background: var(--accent); color: var(--accent-ink); }
+  .primary:disabled { background: #9fb5ae; cursor: not-allowed; }
+  .secondary { background: #e7e3db; color: var(--ink); }
+  .small-btn { font-size: 14px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
+               background: #fff; cursor: pointer; margin-top: 6px; }
+  .consent-note { color: var(--warn-ink); font-size: 14px; margin-top: 6px; }
+  .success { text-align: center; padding: 24px 8px; }
+  .success .check { font-size: 64px; color: var(--ok); }
+  .error { background: var(--warn-bg); color: var(--warn-ink); padding: 12px; border-radius: 10px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+</style>
+</head>
+<body>
+
+<div class="banner">Konseptidemo – ei DENin tuote. Kaikki asiakkaat ovat kuvitteellisia.</div>
+<header>
+  <h1>Messumuistio</h1>
+  <p>Ääniviestistä myyntiliidi – mitään ei tallenneta ilman hyväksyntääsi.</p>
+</header>
+
+<main>
+  <!-- ===== 1. Record ===== -->
+  <section id="view-record">
+    <div class="record-wrap">
+      <button id="recBtn" class="rec-btn">Nauhoita</button>
+      <div id="timer" class="timer">0:00</div>
+      <div id="recHint" class="hint">Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.</div>
+    </div>
+  </section>
+
+  <!-- ===== Processing ===== -->
+  <section id="view-processing" class="hidden">
+    <div class="spinner"></div>
+    <p class="hint" style="text-align:center">Litteroidaan ja jäsennellään… (noin 10–20 s)</p>
+  </section>
+
+  <!-- ===== 2. Review ===== -->
+  <section id="view-review" class="hidden">
+    <div id="warningsBox" class="warnings hidden">
+      <h2>⚠ Tarkista</h2>
+      <ul id="warningsList"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Asiakas</h2>
+      <div class="grid">
+        <div><label for="f_first_name">Etunimi</label><input id="f_first_name"></div>
+        <div><label for="f_last_name">Sukunimi</label><input id="f_last_name"></div>
+      </div>
+      <label for="f_phone">Puhelin</label><input id="f_phone" type="tel">
+      <label for="f_email">Sähköposti</label><input id="f_email" type="email">
+      <label for="f_consent_to_contact">Lupa yhteydenottoon</label>
+      <select id="f_consent_to_contact">
+        <option value="yes">Kyllä</option>
+        <option value="no">Ei</option>
+        <option value="unclear">Epäselvä</option>
+      </select>
+      <div id="consentNote" class="consent-note hidden">
+        Tallennus on estetty, kunnes lupa on "Kyllä". Muuta se vain, jos asiakas todella antoi luvan.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Hanke</h2>
+      <div class="grid">
+        <div>
+          <label for="f_brand_interest">Brändi</label>
+          <select id="f_brand_interest">
+            <option value="Designtalo">Designtalo</option>
+            <option value="Finnlamelli">Finnlamelli</option>
+            <option value="Ainoakoti">Ainoakoti</option>
+            <option value="unknown">Ei tiedossa</option>
+          </select>
+        </div>
+        <div><label for="f_model">Malli</label><input id="f_model"></div>
+        <div>
+          <label for="f_has_plot">Tontti</label>
+          <select id="f_has_plot">
+            <option value="yes">Kyllä</option>
+            <option value="no">Ei</option>
+            <option value="unknown">Ei tiedossa</option>
+          </select>
+        </div>
+        <div><label for="f_plot_location">Tontin sijainti</label><input id="f_plot_location"></div>
+      </div>
+      <label for="f_timeline">Aikataulu</label><input id="f_timeline">
+      <label for="f_financing_status">Rahoitus</label><input id="f_financing_status">
+      <label for="f_next_step">Sovittu seuraava askel</label><input id="f_next_step">
+      <div class="grid">
+        <div>
+          <label for="f_buyer_stage">Ostovaihe</label>
+          <select id="f_buyer_stage">
+            <option value="dreaming">Haaveilee</option>
+            <option value="planning">Suunnittelee</option>
+            <option value="ready_to_buy">Valmis ostamaan</option>
+          </select>
+        </div>
+        <div>
+          <label for="f_lead_score">Liidipisteet (1–5)</label>
+          <input id="f_lead_score" type="number" min="1" max="5">
+        </div>
+      </div>
+      <div id="scoreReason" class="score-reason"></div>
+    </div>
+
+    <div class="card">
+      <h2>Myyntimuistio</h2>
+      <textarea id="f_sales_brief_fi"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>Seurantasähköpostin luonnos</h2>
+      <p class="hint" style="margin:0">Luonnos – sitä ei lähetetä automaattisesti.</p>
+      <label for="f_email_subject_fi">Aihe</label><input id="f_email_subject_fi">
+      <label for="f_email_body_fi">Viesti</label><textarea id="f_email_body_fi" style="min-height:180px"></textarea>
+      <button id="copyBtn" class="small-btn">Kopioi luonnos</button>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>Näytä litterointi</summary>
+        <pre id="transcript"></pre>
+      </details>
+    </div>
+
+    <button id="approveBtn" class="big-btn primary">Hyväksy ja tallenna</button>
+    <button id="discardBtn" class="big-btn secondary">Hylkää ja nauhoita uusi</button>
+    <div id="approveError" class="error hidden" style="margin-top:12px"></div>
+  </section>
+
+  <!-- ===== 3. Success ===== -->
+  <section id="view-success" class="hidden">
+    <div class="success">
+      <div class="check">✓</div>
+      <h2 id="successTitle">Tallennettu Salesforceen</h2>
+      <p><a id="leadLink" href="#" target="_blank" rel="noopener">Avaa liidi Salesforcessa</a></p>
+      <p class="hint">Liidi lisättiin Messuseuranta-kampanjaan.</p>
+      <button id="newBtn" class="big-btn primary">Uusi muistio</button>
+    </div>
+  </section>
+
+  <div id="globalError" class="error hidden"></div>
+</main>
+
+<footer>Oma konseptidemo työhakemusta varten. Ääntä ei tallenneta pysyvästi.</footer>
+
+<script>
+// ================= CONFIG: put your n8n webhook URLs here =================
+// Use the "Production URL" from each Webhook node (workflow must be published).
+const ANALYZE_URL = "https://ratracemaverick.app.n8n.cloud/webhook/den-analyze";
+const APPROVE_URL = "https://ratracemaverick.app.n8n.cloud/webhook/den-approve"; // built on Day 3
+const MAX_SECONDS = 180; // auto-stop recording after 3 minutes
+// ==========================================================================
+
+const $ = (id) => document.getElementById(id);
+const FIELDS = ["first_name","last_name","phone","email","consent_to_contact",
+  "brand_interest","model","has_plot","plot_location","timeline","financing_status",
+  "next_step","buyer_stage","lead_score","sales_brief_fi","email_subject_fi","email_body_fi"];
+
+let mediaRecorder = null, chunks = [], timerId = null, seconds = 0, stream = null;
+let lastResult = null;
+
+function show(view) {
+  for (const v of ["record","processing","review","success"]) {
+    $("view-" + v).classList.toggle("hidden", v !== view);
+  }
+  window.scrollTo(0, 0);
+}
+function showError(msg) { const e = $("globalError"); e.textContent = msg; e.classList.remove("hidden"); }
+function clearError() { $("globalError").classList.add("hidden"); }
+
+// Pick an audio format the browser supports (Chrome/Android: webm, iPhone Safari: mp4)
+function pickMime() {
+  const options = [
+    ["audio/webm;codecs=opus", "webm"], ["audio/webm", "webm"],
+    ["audio/mp4", "m4a"], ["audio/ogg;codecs=opus", "ogg"]
+  ];
+  for (const [mime, ext] of options) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(mime)) return { mime, ext };
+  }
+  return { mime: "", ext: "webm" };
+}
+
+function formatTime(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+async function startRecording() {
+  clearError();
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    showError("Selain ei tue nauhoitusta. Käytä Chromea, Safaria tai Firefoxia (HTTPS-osoite).");
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    showError("Mikrofonin käyttö estettiin: " + err.message);
+    return;
+  }
+  const { mime, ext } = pickMime();
+  mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  chunks = [];
+  mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    const blob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
+    sendAudio(blob, ext);
+  };
+  mediaRecorder.start();
+  seconds = 0;
+  $("timer").textContent = "0:00";
+  $("recBtn").textContent = "Lopeta";
+  $("recBtn").classList.add("recording");
+  $("recHint").textContent = "Nauhoitetaan… napauta lopettaaksesi.";
+  timerId = setInterval(() => {
+    seconds++;
+    $("timer").textContent = formatTime(seconds);
+    if (seconds >= MAX_SECONDS) stopRecording();
+  }, 1000);
+}
+
+function stopRecording() {
+  clearInterval(timerId);
+  $("recBtn").textContent = "Nauhoita";
+  $("recBtn").classList.remove("recording");
+  if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+}
+
+$("recBtn").addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") stopRecording();
+  else startRecording();
+});
+
+async function sendAudio(blob, ext) {
+  if (seconds < 2) { showError("Nauhoitus oli liian lyhyt. Yritä uudelleen."); resetRecord(); return; }
+  show("processing");
+  const form = new FormData();
+  form.append("audio", blob, "muistio." + ext);
+  try {
+    const res = await fetch(ANALYZE_URL, { method: "POST", body: form });
+    if (!res.ok) throw new Error("Palvelin vastasi " + res.status + ": " + (await res.text()).slice(0, 300));
+    const data = await res.json();
+    if (!data.lead) throw new Error("Vastauksesta puuttuu lead-kenttä.");
+    lastResult = data;
+    fillReview(data);
+    show("review");
+  } catch (err) {
+    show("record");
+    resetRecord();
+    showError("Käsittely epäonnistui: " + err.message);
+  }
+}
+
+function fillReview(data) {
+  const lead = data.lead;
+  for (const f of FIELDS) { if ($("f_" + f)) $("f_" + f).value = lead[f] ?? ""; }
+  $("scoreReason").textContent = lead.lead_score_reason || "";
+  $("transcript").textContent = data.transcript || "";
+  const list = $("warningsList");
+  list.innerHTML = "";
+  (data.warnings || []).forEach((w) => { const li = document.createElement("li"); li.textContent = w; list.appendChild(li); });
+  $("warningsBox").classList.toggle("hidden", !(data.warnings || []).length);
+  $("approveError").classList.add("hidden");
+  updateConsentGate();
+}
+
+// Saving is blocked until consent is explicitly "yes"
+function updateConsentGate() {
+  const ok = $("f_consent_to_contact").value === "yes";
+  $("approveBtn").disabled = !ok;
+  $("consentNote").classList.toggle("hidden", ok);
+}
+$("f_consent_to_contact").addEventListener("change", updateConsentGate);
+
+function collectLead() {
+  const lead = { ...(lastResult?.lead || {}) };
+  for (const f of FIELDS) { if ($("f_" + f)) lead[f] = $("f_" + f).value.trim(); }
+  lead.lead_score = Math.min(5, Math.max(1, parseInt(lead.lead_score, 10) || 1));
+  return lead;
+}
+
+$("approveBtn").addEventListener("click", async () => {
+  const btn = $("approveBtn");
+  btn.disabled = true; btn.textContent = "Tallennetaan…";
+  $("approveError").classList.add("hidden");
+  try {
+    const res = await fetch(APPROVE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lead: collectLead(),
+        transcript: lastResult?.transcript || "",
+        warnings: lastResult?.warnings || []
+      })
+    });
+    if (!res.ok) throw new Error("Palvelin vastasi " + res.status + ": " + (await res.text()).slice(0, 300));
+    const data = await res.json();
+    $("successTitle").textContent = data.action === "updated"
+      ? "Olemassa oleva liidi päivitettiin" : "Uusi liidi tallennettu Salesforceen";
+    $("leadLink").href = data.lead_url || "#";
+    show("success");
+  } catch (err) {
+    const e = $("approveError");
+    e.textContent = "Tallennus epäonnistui: " + err.message;
+    e.classList.remove("hidden");
+  } finally {
+    btn.textContent = "Hyväksy ja tallenna";
+    updateConsentGate();
+  }
+});
+
+$("copyBtn").addEventListener("click", async () => {
+  const text = $("f_email_subject_fi").value + "\n\n" + $("f_email_body_fi").value;
+  try { await navigator.clipboard.writeText(text); $("copyBtn").textContent = "Kopioitu ✓"; }
+  catch { $("copyBtn").textContent = "Kopiointi ei onnistunut"; }
+  setTimeout(() => ($("copyBtn").textContent = "Kopioi luonnos"), 2000);
+});
+
+function resetRecord() {
+  seconds = 0; $("timer").textContent = "0:00";
+  $("recHint").innerHTML = "Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.";
+}
+$("discardBtn").addEventListener("click", () => { lastResult = null; resetRecord(); clearError(); show("record"); });
+$("newBtn").addEventListener("click", () => { lastResult = null; resetRecord(); clearError(); show("record"); });
+</script>
+</body>
+</html>
