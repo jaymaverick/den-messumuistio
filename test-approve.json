@@ -1,0 +1,25 @@
+{
+  "lead": {
+    "first_name": "Testi",
+    "last_name": "Asiakas",
+    "email": "testi.asiakas@esimerkki.fi",
+    "phone": "+358401234567",
+    "consent_to_contact": "yes",
+    "brand_interest": "Finnlamelli",
+    "model": "",
+    "has_plot": "yes",
+    "plot_location": "Nurmijärvi",
+    "timeline": "rakentaminen 2027",
+    "financing_status": "pankkineuvottelu kesken",
+    "next_step": "tarjouspyyntö",
+    "buyer_stage": "planning",
+    "lead_score": 3,
+    "sales_brief_fi": "Testiliidi curlista.",
+    "email_subject_fi": "",
+    "email_body_fi": ""
+  },
+  "transcript": "Testilitterointi.",
+  "warnings": [
+    "Testivaroitus"
+  ]
+}

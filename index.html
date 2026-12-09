@@ -74,6 +74,25 @@
   .success { text-align: center; padding: 24px 8px; }
   .success .check { font-size: 64px; color: var(--ok); }
   .error { background: var(--warn-bg); color: var(--warn-ink); padding: 12px; border-radius: 10px; }
+  /* ---------- Tabs ---------- */
+  .tabs { display: flex; gap: 8px; max-width: 640px; margin: 8px auto 0; padding: 0 16px; }
+  .tab { flex: 1; padding: 12px; font-size: 16px; font-weight: 700; border: none; border-radius: 10px;
+         background: #e7e3db; color: var(--ink); cursor: pointer; }
+  .tab.active { background: var(--accent); color: var(--accent-ink); }
+
+  /* ---------- Insights ---------- */
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat { background: var(--card); border-radius: 14px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .stat .num { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .stat .lbl { font-size: 13px; color: var(--muted); }
+  .bar-row { display: grid; grid-template-columns: 9.5em 1fr 4.2em; align-items: center; gap: 8px; margin: 7px 0; font-size: 15px; }
+  .bar-track { height: 12px; background: #efece6; border-radius: 4px; }
+  .bar-fill { height: 12px; background: var(--accent); border-radius: 4px; min-width: 3px; }
+  .bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 14px; }
+  .action { background: #e6f0ec; border-left: 5px solid var(--accent); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+  .action h2 { margin: 0 0 6px; font-size: 16px; }
+  .action p { margin: 0; font-size: 17px; font-weight: 600; }
+
   footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
 </style>
 </head>
@@ -84,6 +103,10 @@
   <h1>Messumuistio</h1>
   <p>Ääniviestistä myyntiliidi – mitään ei tallenneta ilman hyväksyntääsi.</p>
 </header>
+<nav class="tabs">
+  <button id="tabRecord" class="tab active">Nauhoita</button>
+  <button id="tabInsights" class="tab">Näkymä</button>
+</nav>
 
 <main>
   <!-- ===== 1. Record ===== -->
@@ -206,6 +229,32 @@
     </div>
   </section>
 
+  <!-- ===== 4. Insights ===== -->
+  <section id="view-insights" class="hidden">
+    <p class="hint">Anonyymi koonti hyväksytyistä messumuistioista – ei nimiä eikä yhteystietoja.
+      Jokainen ääniviesti on myös markkinatutkimusta.</p>
+    <button id="refreshInsights" class="big-btn secondary">Päivitä näkymä</button>
+    <div id="insightsLoading" class="hidden"><div class="spinner"></div></div>
+    <div id="insightsError" class="error hidden" style="margin-top:12px"></div>
+    <div id="insightsBody" class="hidden">
+      <div class="action">
+        <h2>Ehdotettu markkinointitoimenpide</h2>
+        <p id="insAction"></p>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="num" id="insN">–</div><div class="lbl">muistiota</div></div>
+        <div class="stat"><div class="num" id="insAvg">–</div><div class="lbl">liidipisteet keskimäärin</div></div>
+      </div>
+      <div class="card"><h2>Yleisimmät kysymykset ja huolet</h2><div id="insTopics"></div></div>
+      <div class="card"><h2>Brändikiinnostus</h2><div id="insBrands"></div></div>
+      <div class="card"><h2>Ostovaihe</h2><div id="insStages"></div></div>
+      <div class="card"><h2>Tonttien sijainnit</h2><div id="insRegions"></div></div>
+      <div class="card"><h2>Aikataulut</h2><p id="insTimeline" style="margin:0"></p></div>
+      <p class="hint" style="font-size:13px">Markkinoinnin automaatiossa (esim. MCAE) Messuseuranta-kampanjan liidit
+        voisivat saada tämän perusteella kohdennetun seurantaviestin.</p>
+    </div>
+  </section>
+
   <div id="globalError" class="error hidden"></div>
 </main>
 
@@ -215,7 +264,8 @@
 // ================= CONFIG: put your n8n webhook URLs here =================
 // Use the "Production URL" from each Webhook node (workflow must be published).
 const ANALYZE_URL = "https://ratracemaverick.app.n8n.cloud/webhook/den-analyze";
-const APPROVE_URL = "https://ratracemaverick.app.n8n.cloud/webhook/den-approve"; // built on Day 3
+const APPROVE_URL = "https://ratracemaverick.app.n8n.cloud/webhook/den-approve";
+const INSIGHTS_URL = "https://ratracemaverick.app.n8n.cloud/webhook/den-insights";
 const MAX_SECONDS = 180; // auto-stop recording after 3 minutes
 // ==========================================================================
 
@@ -228,7 +278,7 @@ let mediaRecorder = null, chunks = [], timerId = null, seconds = 0, stream = nul
 let lastResult = null;
 
 function show(view) {
-  for (const v of ["record","processing","review","success"]) {
+  for (const v of ["record","processing","review","success","insights"]) {
     $("view-" + v).classList.toggle("hidden", v !== view);
   }
   window.scrollTo(0, 0);
@@ -386,7 +436,73 @@ function resetRecord() {
   $("recHint").innerHTML = "Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.";
 }
 $("discardBtn").addEventListener("click", () => { lastResult = null; resetRecord(); clearError(); show("record"); });
-$("newBtn").addEventListener("click", () => { lastResult = null; resetRecord(); clearError(); show("record"); });
+$("newBtn").addEventListener("click", () => { currentTab = "record"; lastResult = null; resetRecord(); clearError(); show("record"); });
+
+// ================= Insights view =================
+const LABELS = {
+  dreaming: "Haaveilee", planning: "Suunnittelee", ready_to_buy: "Valmis ostamaan",
+  unknown: "Ei tiedossa", Unknown: "Ei tiedossa", yes: "Kyllä", no: "Ei"
+};
+let currentTab = "record";
+
+function setTab(tab) {
+  currentTab = tab;
+  $("tabRecord").classList.toggle("active", tab === "record");
+  $("tabInsights").classList.toggle("active", tab === "insights");
+  clearError();
+  if (tab === "insights") { show("insights"); loadInsights(); }
+  else show(lastResult ? "review" : "record");
+}
+$("tabRecord").addEventListener("click", () => setTab("record"));
+$("tabInsights").addEventListener("click", () => setTab("insights"));
+$("refreshInsights").addEventListener("click", loadInsights);
+
+// Horizontal bars: one hue, value label in text colour, count + share
+function renderBars(el, items) {
+  el.innerHTML = "";
+  if (!items || !items.length) { el.textContent = "Ei dataa vielä."; return; }
+  const max = Math.max(...items.map((i) => i.count));
+  for (const it of items) {
+    const row = document.createElement("div");
+    row.className = "bar-row";
+    row.title = `${LABELS[it.label] || it.label}: ${it.count} muistiota (${it.pct} %)`;
+    const name = document.createElement("span"); name.textContent = LABELS[it.label] || it.label;
+    const track = document.createElement("div"); track.className = "bar-track";
+    const fill = document.createElement("div"); fill.className = "bar-fill";
+    fill.style.width = (max ? (100 * it.count) / max : 0) + "%";
+    track.appendChild(fill);
+    const val = document.createElement("span"); val.className = "bar-val"; val.textContent = `${it.pct} %`;
+    row.append(name, track, val);
+    el.appendChild(row);
+  }
+}
+
+async function loadInsights() {
+  $("insightsError").classList.add("hidden");
+  $("insightsLoading").classList.remove("hidden");
+  $("refreshInsights").disabled = true;
+  try {
+    const res = await fetch(INSIGHTS_URL);
+    if (!res.ok) throw new Error("Palvelin vastasi " + res.status);
+    const d = await res.json();
+    $("insN").textContent = d.n ?? "–";
+    $("insAvg").textContent = d.avg_score ?? "–";
+    $("insAction").textContent = d.marketing_action || "–";
+    $("insTimeline").textContent = d.timeline_summary || "–";
+    renderBars($("insTopics"), d.top_topics);
+    renderBars($("insBrands"), d.brands);
+    renderBars($("insStages"), d.stages);
+    renderBars($("insRegions"), d.regions);
+    $("insightsBody").classList.remove("hidden");
+  } catch (err) {
+    const e = $("insightsError");
+    e.textContent = "Näkymän lataus epäonnistui: " + err.message;
+    e.classList.remove("hidden");
+  } finally {
+    $("insightsLoading").classList.add("hidden");
+    $("refreshInsights").disabled = false;
+  }
+}
 </script>
 </body>
 </html>
