@@ -37,6 +37,10 @@
   @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
   .timer { font-size: 40px; font-variant-numeric: tabular-nums; margin: 18px 0 4px; }
   .hint { color: var(--muted); font-size: 15px; }
+  .guide h2 { font-size: 16px; margin: 0 0 6px; }
+  .guide ol { margin: 0; padding-left: 22px; font-size: 15px; }
+  .guide li { margin: 4px 0; }
+  .guide b { font-weight: 600; }
   .spinner {
     width: 48px; height: 48px; margin: 24px auto; border: 5px solid var(--line);
     border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite;
@@ -117,7 +121,20 @@
       <div id="retryBox" class="hidden" style="margin:14px 0">
         <button id="resendBtn" class="big-btn primary">Lähetä sama nauhoitus uudelleen</button>
       </div>
-      <div id="recHint" class="hint">Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.</div>
+      <div id="recHint" class="hint">Napauta aloittaaksesi.</div>
+    </div>
+    <div class="card guide">
+      <h2>Kerro tässä järjestyksessä</h2>
+      <ol>
+        <li><b>Kuka</b> – asiakkaan nimi</li>
+        <li><b>Yhteystiedot</b> – puhelinnumero, sähköposti</li>
+        <li><b>Kiinnostus</b> – Designtalo, Finnlamelli vai Ainoakoti, malli jos mainittiin</li>
+        <li><b>Tontti</b> – onko tonttia ja missä</li>
+        <li><b>Aikataulu ja rahoitus</b> – milloin rakentaa, pankkitilanne</li>
+        <li><b>Kysymykset ja huolet</b> – mitä asiakas kysyi</li>
+        <li><b>Seuraava askel</b> – mitä sovittiin</li>
+        <li><b>Lupa yhteydenottoon</b> – sanoiko asiakas kyllä vai ei</li>
+      </ol>
     </div>
   </section>
 
@@ -449,7 +466,7 @@ $("copyBtn").addEventListener("click", async () => {
 
 function resetRecord() {
   seconds = 0; $("timer").textContent = "0:00";
-  $("recHint").innerHTML = "Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.";
+  $("recHint").textContent = "Napauta aloittaaksesi.";
 }
 $("resendBtn").addEventListener("click", () => {
   if (!lastAudio) return;
