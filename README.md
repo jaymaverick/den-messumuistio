@@ -1,5 +1,14 @@
 # Messumuistio – voice note → Salesforce lead (concept demo)
 
+# Functional Demo
+
+See how it works at:
+https://youtu.be/oeKDnz_ym3k
+
+Demo available for testing (functional until 20.12.2026)
+https://jaymaverick.github.io/den-messumuistio/
+
+
 > **Concept demo built for a job application. Not a DEN product.** All visitors in the demo are fictional; only public information about DEN and its brands (Designtalo, Finnlamelli, Ainoakoti) is used.
 
 A browser tool for salespeople at housing fairs (Asuntomessut) and showrooms. After talking to a visitor, the salesperson records a short Finnish voice note. The app turns it into a clean Salesforce lead with a sales brief and a draft follow-up email. **Nothing is saved or sent without the salesperson's approval.**
