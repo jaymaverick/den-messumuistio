@@ -1,9 +1,6 @@
 # Messumuistio – voice note → Salesforce lead (concept demo)
 
-# Functional Demo
-
-See how it works at:
-https://youtu.be/oeKDnz_ym3k
+**Youtube Demo** https://youtu.be/oeKDnz_ym3k
 
 Demo available for testing (functional until 20.12.2026)
 https://jaymaverick.github.io/den-messumuistio/
