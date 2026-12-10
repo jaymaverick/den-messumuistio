@@ -1,0 +1,535 @@
+{
+  "name": "DEN approve (Day 3: Salesforce upsert)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "den-approve",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://jaymaverick.github.io"
+        }
+      },
+      "id": "34ad890b-81f1-41ac-ad10-adcb9480a2f5",
+      "name": "Webhook: approved lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -896,
+        32
+      ],
+      "webhookId": "a859538e-bfd2-4d77-8b74-a3e242845f3a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the approved lead and map it to Salesforce Lead field names.\nconst body = $input.first().json.body || {};\nconst lead = body.lead || {};\n\n// Server-side guardrail: never save without explicit consent,\n// even if someone bypasses the button in the browser.\nif (lead.consent_to_contact !== 'yes') {\n  throw new Error('Consent to contact is not \"yes\" – refusing to save.');\n}\n\nconst cap = { yes: 'Yes', no: 'No', unknown: 'Unknown' };\nconst stage = { dreaming: 'Dreaming', planning: 'Planning', ready_to_buy: 'Ready to buy' };\nconst brand = lead.brand_interest === 'unknown' ? 'Unknown' : (lead.brand_interest || 'Unknown');\n\nconst sf = {\n  FirstName: lead.first_name || '',\n  LastName: lead.last_name || '',\n  Email: (lead.email || '').trim().toLowerCase(),\n  Phone: lead.phone || '',\n  Brand_Interest__c: brand,\n  Has_Plot__c: cap[lead.has_plot] || 'Unknown',\n  Timeline__c: (lead.timeline || '').slice(0, 100),\n  Buyer_Stage__c: stage[lead.buyer_stage] || 'Dreaming',\n  Lead_Score__c: Math.min(5, Math.max(1, parseInt(lead.lead_score, 10) || 1)),\n  Description: [\n    lead.sales_brief_fi || '',\n    lead.plot_location ? 'Tontti: ' + lead.plot_location : '',\n    lead.model ? 'Malli: ' + lead.model : '',\n    lead.financing_status ? 'Rahoitus: ' + lead.financing_status : '',\n    lead.next_step ? 'Seuraava askel: ' + lead.next_step : '',\n  ].filter(Boolean).join('\\n'),\n};\n\n// Escape the email for SOQL so a crafted address cannot change the query.\nconst soqlEmail = sf.Email.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\");\nconst soql = sf.Email\n  ? `SELECT Id, FirstName, LastName, Phone, Email, Brand_Interest__c, Has_Plot__c, Timeline__c, Buyer_Stage__c FROM Lead WHERE Email = '${soqlEmail}' AND IsConverted = false ORDER BY CreatedDate ASC LIMIT 1`\n  : `SELECT Id FROM Lead WHERE Id = null LIMIT 1`; // no email -> always create a new lead\n\nreturn [{ json: { sf, soql, lead, transcript: body.transcript || '', warnings: body.warnings || [] } }];\n"
+      },
+      "id": "71c3cf87-f4e2-4973-9d7c-5e075757541e",
+      "name": "Validate & map",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "search",
+        "query": "={{ $json.soql }}"
+      },
+      "id": "f3e9bf17-2a40-4e04-b8df-ad39cf25bb4d",
+      "name": "Find existing lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [
+        -448,
+        32
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "Fael7zE2b3XjcMYR",
+          "name": "Salesforce account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Upsert logic: keep existing Salesforce values when the new note leaves a field empty/unknown.\nconst existing = $input.first().json.Id ? $input.first().json : null;\nconst { sf } = $('Validate & map').first().json;\nconst empty = (v) => v === undefined || v === null || v === '' || v === 'Unknown';\nconst pick = (key) => (!empty(sf[key]) ? sf[key] : (existing && !empty(existing[key]) ? existing[key] : sf[key]));\n\nconst final = {\n  FirstName: pick('FirstName'),\n  LastName: pick('LastName') || 'Tuntematon', // LastName is required in Salesforce\n  Email: pick('Email'),\n  Phone: pick('Phone'),\n  Brand_Interest__c: pick('Brand_Interest__c'),\n  Has_Plot__c: pick('Has_Plot__c'),\n  Timeline__c: pick('Timeline__c'),\n  Buyer_Stage__c: sf.Buyer_Stage__c,   // latest conversation wins\n  Lead_Score__c: sf.Lead_Score__c,     // latest conversation wins\n  Description: sf.Description,\n};\nreturn [{ json: { existing_id: existing ? existing.Id : '', final } }];\n"
+      },
+      "id": "17639387-afd3-4d2b-93b9-127e76e4288f",
+      "name": "Merge with existing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.existing_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "05ec0de4-272d-4f85-a2e4-a32d8ff5d576",
+      "name": "Lead exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "leadId": "={{ $json.existing_id }}",
+        "updateFields": {
+          "customFieldsUi": {
+            "customFieldsValues": [
+              {
+                "fieldId": "Brand_Interest__c",
+                "value": "={{ $('Merge with existing').first().json.final.Brand_Interest__c }}"
+              },
+              {
+                "fieldId": "Has_Plot__c",
+                "value": "={{ $('Merge with existing').first().json.final.Has_Plot__c }}"
+              },
+              {
+                "fieldId": "Timeline__c",
+                "value": "={{ $('Merge with existing').first().json.final.Timeline__c }}"
+              },
+              {
+                "fieldId": "Buyer_Stage__c",
+                "value": "={{ $('Merge with existing').first().json.final.Buyer_Stage__c }}"
+              },
+              {
+                "fieldId": "Lead_Score__c",
+                "value": "={{ $('Merge with existing').first().json.final.Lead_Score__c }}"
+              }
+            ]
+          },
+          "description": "={{ $('Merge with existing').first().json.final.Description }}",
+          "email": "={{ $('Merge with existing').first().json.final.Email }}",
+          "firstname": "={{ $('Merge with existing').first().json.final.FirstName }}",
+          "lastname": "={{ $('Merge with existing').first().json.final.LastName }}",
+          "phone": "={{ $('Merge with existing').first().json.final.Phone }}"
+        }
+      },
+      "id": "b71daf7a-916d-458e-996c-84b181e21e8e",
+      "name": "Update lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [
+        208,
+        -96
+      ],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "Fael7zE2b3XjcMYR",
+          "name": "Salesforce account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "company": "Yksityishenkilö",
+        "lastname": "={{ $('Merge with existing').first().json.final.LastName }}",
+        "additionalFields": {
+          "customFieldsUi": {
+            "customFieldsValues": [
+              {
+                "fieldId": "Brand_Interest__c",
+                "value": "={{ $('Merge with existing').first().json.final.Brand_Interest__c }}"
+              },
+              {
+                "fieldId": "Has_Plot__c",
+                "value": "={{ $('Merge with existing').first().json.final.Has_Plot__c }}"
+              },
+              {
+                "fieldId": "Timeline__c",
+                "value": "={{ $('Merge with existing').first().json.final.Timeline__c }}"
+              },
+              {
+                "fieldId": "Buyer_Stage__c",
+                "value": "={{ $('Merge with existing').first().json.final.Buyer_Stage__c }}"
+              },
+              {
+                "fieldId": "Lead_Score__c",
+                "value": "={{ $('Merge with existing').first().json.final.Lead_Score__c }}"
+              }
+            ]
+          },
+          "description": "={{ $('Merge with existing').first().json.final.Description }}",
+          "email": "={{ $('Merge with existing').first().json.final.Email }}",
+          "firstname": "={{ $('Merge with existing').first().json.final.FirstName }}",
+          "leadSource": "Asuntomessut 2026",
+          "phone": "={{ $('Merge with existing').first().json.final.Phone }}"
+        }
+      },
+      "id": "1c285ad7-3ebc-4143-9395-1a2182ae1bbb",
+      "name": "Create lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [
+        208,
+        144
+      ],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "Fael7zE2b3XjcMYR",
+          "name": "Salesforce account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ⚠ EDIT THIS: your Salesforce Lightning address (copy from the browser bar when logged in)\nconst SF_BASE = 'https://orgfarm-3a45e069ba-dev-ed.develop.lightning.force.com';\n\nconst existingId = $('Merge with existing').first().json.existing_id;\nconst leadId = existingId || $input.first().json.id;\nreturn [{ json: {\n  lead_id: leadId,\n  action: existingId ? 'updated' : 'created',\n  lead_url: `${SF_BASE}/lightning/r/Lead/${leadId}/view`,\n} }];\n"
+      },
+      "id": "56b8a836-6a9f-41ac-95d5-82b6d24441a4",
+      "name": "Lead ref",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "addNote",
+        "leadId": "={{ $json.lead_id }}",
+        "title": "=Messumuistio {{ $now.toFormat('dd.MM.yyyy HH:mm') }}",
+        "options": {
+          "body": "={{ (() => { const m = $('Validate & map').first().json; return 'MYYNTIMUISTIO\\n' + (m.lead.sales_brief_fi || '') + '\\n\\nVAROITUKSET\\n' + (m.warnings.length ? m.warnings.map(w => '- ' + w).join('\\n') : '-') + '\\n\\nLITTEROINTI\\n' + m.transcript; })() }}"
+        }
+      },
+      "id": "b943cbdf-ee4f-4316-ad99-4a771b356759",
+      "name": "Add note",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [
+        640,
+        32
+      ],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "Fael7zE2b3XjcMYR",
+          "name": "Salesforce account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "addToCampaign",
+        "leadId": "={{ $('Lead ref').first().json.lead_id }}",
+        "campaignId": "701bm00003SNnpZAAT",
+        "options": {
+          "status": "Responded"
+        }
+      },
+      "id": "9b4c0c5f-23f1-435d-bfba-7d86e2977ba0",
+      "name": "Add to Messuseuranta",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [
+        864,
+        32
+      ],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "Fael7zE2b3XjcMYR",
+          "name": "Salesforce account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Lead ref').first().json }}",
+        "options": {}
+      },
+      "id": "5ffe8e22-2234-4a76-ae15-3cd978605055",
+      "name": "Respond: saved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1312,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "PKyzQ7CjvoJdztUS",
+          "mode": "list",
+          "cachedResultName": "messu_insights",
+          "cachedResultUrl": "/projects/ojvXlO8h8dwpwj1f/datatables/PKyzQ7CjvoJdztUS"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brand": "={{ $('Validate & map').first().json.lead.brand_interest }}",
+            "buyer_stage": "={{ $('Validate & map').first().json.lead.buyer_stage }}",
+            "timeline": "={{ $('Validate & map').first().json.lead.timeline }}",
+            "plot_region": "={{ $('Validate & map').first().json.lead.plot_location }}",
+            "has_plot": "={{ $('Validate & map').first().json.lead.has_plot }}",
+            "lead_score": "={{ $('Validate & map').first().json.lead.lead_score }}",
+            "topics": "={{ ($('Validate & map').first().json.lead.questions_and_objections || []).join('; ') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "brand",
+              "displayName": "brand",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "buyer_stage",
+              "displayName": "buyer_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timeline",
+              "displayName": "timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "plot_region",
+              "displayName": "plot_region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "has_plot",
+              "displayName": "has_plot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topics",
+              "displayName": "topics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1088,
+        32
+      ],
+      "id": "7b2d94ea-a658-42ad-82eb-4876ff759de1",
+      "name": "Insert row"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook: approved lead": {
+      "main": [
+        [
+          {
+            "node": "Validate & map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & map": {
+      "main": [
+        [
+          {
+            "node": "Find existing lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find existing lead": {
+      "main": [
+        [
+          {
+            "node": "Merge with existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge with existing": {
+      "main": [
+        [
+          {
+            "node": "Lead exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead exists?": {
+      "main": [
+        [
+          {
+            "node": "Update lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update lead": {
+      "main": [
+        [
+          {
+            "node": "Lead ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create lead": {
+      "main": [
+        [
+          {
+            "node": "Lead ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead ref": {
+      "main": [
+        [
+          {
+            "node": "Add note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add note": {
+      "main": [
+        [
+          {
+            "node": "Add to Messuseuranta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Messuseuranta": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Respond: saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b5df4571-d606-46e3-95af-3154481be240",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "abe6c3b633b001b2b12a9650774faea3b8af910863fbc4f00a48b579485948ad"
+  },
+  "nodeGroups": [],
+  "id": "TKK3rI6xeYJsoq5J",
+  "tags": []
+}
