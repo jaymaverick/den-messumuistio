@@ -114,6 +114,9 @@
     <div class="record-wrap">
       <button id="recBtn" class="rec-btn">Nauhoita</button>
       <div id="timer" class="timer">0:00</div>
+      <div id="retryBox" class="hidden" style="margin:14px 0">
+        <button id="resendBtn" class="big-btn primary">Lähetä sama nauhoitus uudelleen</button>
+      </div>
       <div id="recHint" class="hint">Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.</div>
     </div>
   </section>
@@ -276,6 +279,7 @@ const FIELDS = ["first_name","last_name","phone","email","consent_to_contact",
 
 let mediaRecorder = null, chunks = [], timerId = null, seconds = 0, stream = null;
 let lastResult = null;
+let lastAudio = null; // kept so a failed note can be re-sent without re-recording
 
 function show(view) {
   for (const v of ["record","processing","review","success","insights"]) {
@@ -302,6 +306,8 @@ function formatTime(s) { return Math.floor(s / 60) + ":" + String(s % 60).padSta
 
 async function startRecording() {
   clearError();
+  lastAudio = null;
+  $("retryBox").classList.add("hidden");
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     showError("Selain ei tue nauhoitusta. Käytä Chromea, Safaria tai Firefoxia (HTTPS-osoite).");
     return;
@@ -348,21 +354,31 @@ $("recBtn").addEventListener("click", () => {
 
 async function sendAudio(blob, ext) {
   if (seconds < 2) { showError("Nauhoitus oli liian lyhyt. Yritä uudelleen."); resetRecord(); return; }
+  lastAudio = { blob, ext };
   show("processing");
+  $("retryBox").classList.add("hidden");
   const form = new FormData();
   form.append("audio", blob, "muistio." + ext);
   try {
     const res = await fetch(ANALYZE_URL, { method: "POST", body: form });
-    if (!res.ok) throw new Error("Palvelin vastasi " + res.status + ": " + (await res.text()).slice(0, 300));
-    const data = await res.json();
-    if (!data.lead) throw new Error("Vastauksesta puuttuu lead-kenttä.");
+    const raw = await res.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch { /* not JSON */ }
+    if (!res.ok || (data && data.ok === false)) {
+      // n8n error branch returns { ok:false, stage, message }
+      const where = data?.stage ? ` (vaihe: ${data.stage})` : "";
+      const why = data?.message || raw.slice(0, 300) || ("HTTP " + res.status);
+      throw new Error(where + ": " + why);
+    }
+    if (!data || !data.lead) throw new Error(": vastauksesta puuttuu lead-kenttä.");
     lastResult = data;
     fillReview(data);
     show("review");
   } catch (err) {
     show("record");
     resetRecord();
-    showError("Käsittely epäonnistui: " + err.message);
+    showError("Käsittely epäonnistui" + err.message + " – nauhoitus on tallessa, voit lähettää sen uudelleen.");
+    $("retryBox").classList.remove("hidden");
   }
 }
 
@@ -435,6 +451,12 @@ function resetRecord() {
   seconds = 0; $("timer").textContent = "0:00";
   $("recHint").innerHTML = "Napauta aloittaaksesi. Kerro asiakkaan nimi, yhteystiedot,<br>kiinnostus, tontti, aikataulu ja lupa yhteydenottoon.";
 }
+$("resendBtn").addEventListener("click", () => {
+  if (!lastAudio) return;
+  clearError();
+  seconds = 99; // skip the "too short" check for a re-send
+  sendAudio(lastAudio.blob, lastAudio.ext);
+});
 $("discardBtn").addEventListener("click", () => { lastResult = null; resetRecord(); clearError(); show("record"); });
 $("newBtn").addEventListener("click", () => { currentTab = "record"; lastResult = null; resetRecord(); clearError(); show("record"); });
 
